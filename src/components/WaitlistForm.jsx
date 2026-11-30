@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import { useTranslation } from '../hooks/useTranslation';
 import { submitLeadCapture } from '../services/leads';
 import Input from './ui/Input';
 import Button from './ui/Button';
 import TurnstileField from './TurnstileField';
 import { trackImpact } from '../utils/analytics';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
 
 const mapPreferredLanguage = (language) => {
   if (language === 'cz') return 'cz';
@@ -46,94 +47,103 @@ const WaitlistForm = ({
   preferredGroupCourse = 'group_pair',
 }) => {
   const { t, language } = useTranslation();
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [message, setMessage] = useState('');
-  const [courseType, setCourseType] = useState(preferredCourseType);
-  const [intensiveCourse, setIntensiveCourse] = useState(preferredIntensiveCourse);
-  const [groupCourse, setGroupCourse] = useState(preferredGroupCourse);
-  const [consentPrivacy, setConsentPrivacy] = useState(false);
-  const [consentMarketing, setConsentMarketing] = useState(false);
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const waitlistSchema = z.object({
+    fullName: z.string().trim().min(2, { message: t('waitlist.error') }),
+    email: z.string().trim().email({ message: t('waitlist.error') }),
+    phone: z.string(),
+    message: z.string(),
+    courseType: z.enum(['individual', 'intensive', 'small_group']),
+    intensiveCourse: z.string(),
+    groupCourse: z.string(),
+    consentPrivacy: z.boolean().refine((value) => value, { message: t('waitlist.privacyConsent') }),
+    consentMarketing: z.boolean(),
+  });
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(waitlistSchema),
+    defaultValues: {
+      fullName: '', email: '', phone: '', message: '',
+      courseType: preferredCourseType,
+      intensiveCourse: preferredIntensiveCourse,
+      groupCourse: preferredGroupCourse,
+      consentPrivacy: false,
+      consentMarketing: false,
+    },
+  });
+  const courseType = watch('courseType');
+  const intensiveCourse = watch('intensiveCourse');
+  const groupCourse = watch('groupCourse');
 
   useEffect(() => {
-    setCourseType(preferredCourseType || 'intensive');
-  }, [preferredCourseType]);
+    setValue('courseType', preferredCourseType || 'intensive');
+  }, [preferredCourseType, setValue]);
 
   useEffect(() => {
-    setGroupCourse(preferredGroupCourse || 'group_pair');
-  }, [preferredGroupCourse]);
+    setValue('groupCourse', preferredGroupCourse || 'group_pair');
+  }, [preferredGroupCourse, setValue]);
 
   useEffect(() => {
-    setIntensiveCourse(preferredIntensiveCourse || 'intensive_a1');
-  }, [preferredIntensiveCourse]);
+    setValue('intensiveCourse', preferredIntensiveCourse || 'intensive_a1');
+  }, [preferredIntensiveCourse, setValue]);
 
   useEffect(() => {
     if (courseType !== 'intensive') {
-      setIntensiveCourse('intensive_a1');
+      setValue('intensiveCourse', 'intensive_a1');
     }
     if (courseType !== 'small_group') {
-      setGroupCourse('group_pair');
+      setValue('groupCourse', 'group_pair');
     }
-  }, [courseType]);
+  }, [courseType, setValue]);
 
-  const onSubmit = async (event) => {
-    event.preventDefault();
+  const onSubmit = async (data) => {
     setError('');
-
-    if (!consentPrivacy) {
-      setStatus('error');
-      setError(t('waitlist.privacyConsent'));
-      return;
-    }
-
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!EMAIL_PATTERN.test(normalizedEmail)) {
-      setStatus('error');
-      setError(t('waitlist.error'));
-      return;
-    }
 
     setStatus('submitting');
     try {
-      const source = mapWaitlistSource(courseType);
-      const cleanMessage = message.trim();
-      const cleanPhone = phone.trim();
-      const selectedCourse = courseType === 'individual'
+      const source = mapWaitlistSource(data.courseType);
+      const selectedCourse = data.courseType === 'individual'
         ? 'individual'
-        : courseType === 'intensive'
-          ? intensiveCourse
-          : groupCourse;
+        : data.courseType === 'intensive'
+          ? data.intensiveCourse
+          : data.groupCourse;
       const courseMeta = `[COURSE:${selectedCourse}]`;
-      const combinedNotes = [courseMeta, cleanMessage].filter(Boolean).join('\n').trim();
+      const combinedNotes = [courseMeta, data.message.trim()].filter(Boolean).join('\n').trim();
 
       await submitLeadCapture({
-        full_name: fullName.trim(),
-        email: normalizedEmail,
-        phone: cleanPhone,
+        full_name: data.fullName.trim(),
+        email: data.email.trim().toLowerCase(),
+        phone: data.phone.trim(),
         preferred_language: mapPreferredLanguage(language),
         source,
         notes: combinedNotes,
-        consent_privacy: consentPrivacy,
-        consent_marketing: consentMarketing,
+        consent_privacy: data.consentPrivacy,
+        consent_marketing: data.consentMarketing,
         consent_version: 'v1',
         turnstile_token: turnstileToken,
       });
 
       setStatus('success');
-      trackImpact(courseType === 'small_group' ? 'group_course_signup' : 'lead_submit', {
-        lead_type: courseType,
+      trackImpact(data.courseType === 'small_group' ? 'group_course_signup' : 'lead_submit', {
+        lead_type: data.courseType,
         location: 'course_waitlist',
       });
-      setFullName('');
-      setEmail('');
-      setPhone('');
-      setMessage('');
-      setConsentPrivacy(false);
-      setConsentMarketing(false);
+      reset({
+        fullName: '', email: '', phone: '', message: '',
+        courseType: preferredCourseType,
+        intensiveCourse: preferredIntensiveCourse,
+        groupCourse: preferredGroupCourse,
+        consentPrivacy: false,
+        consentMarketing: false,
+      });
     } catch (submitError) {
       setStatus('error');
       setError(submitError?.message || t('waitlist.error'));
@@ -164,13 +174,16 @@ const WaitlistForm = ({
         </div>
       )}
 
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit, () => {
+        setStatus('error');
+        setError(t('waitlist.error'));
+      })} className="space-y-4" noValidate>
         <div className="space-y-2">
           <label><FieldLabel required>{t('waitlist.courseLabel')}</FieldLabel></label>
           <select
             className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-            value={courseType}
-            onChange={(event) => setCourseType(event.target.value)}
+            {...register('courseType')}
+            aria-invalid={Boolean(errors.courseType)}
             required
           >
             <option value="individual">{t('waitlist.course.individual')}</option>
@@ -184,8 +197,8 @@ const WaitlistForm = ({
             <label><FieldLabel required>{t('waitlist.intensiveCourseLabel')}</FieldLabel></label>
             <select
               className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-              value={intensiveCourse}
-              onChange={(event) => setIntensiveCourse(event.target.value)}
+              {...register('intensiveCourse')}
+              aria-invalid={Boolean(errors.intensiveCourse)}
               required
             >
               {INTENSIVE_COURSE_OPTIONS.map((option) => (
@@ -200,8 +213,8 @@ const WaitlistForm = ({
             <label><FieldLabel required>{t('waitlist.groupCourseLabel')}</FieldLabel></label>
             <select
               className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-              value={groupCourse}
-              onChange={(event) => setGroupCourse(event.target.value)}
+              {...register('groupCourse')}
+              aria-invalid={Boolean(errors.groupCourse)}
               required
             >
               {GROUP_COURSE_OPTIONS.map((option) => (
@@ -215,8 +228,8 @@ const WaitlistForm = ({
           type="text"
           label={t('waitlist.nameLabel')}
           placeholder={t('waitlist.namePlaceholder')}
-          value={fullName}
-          onChange={(event) => setFullName(event.target.value)}
+          error={errors.fullName?.message}
+          {...register('fullName')}
           required
           autoComplete="name"
           aria-label={t('waitlist.namePlaceholder')}
@@ -226,8 +239,8 @@ const WaitlistForm = ({
           type="email"
           label={t('waitlist.emailLabel')}
           placeholder={t('waitlist.emailPlaceholder')}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          error={errors.email?.message}
+          {...register('email')}
           required
           autoComplete="email"
           inputMode="email"
@@ -238,8 +251,7 @@ const WaitlistForm = ({
           type="tel"
           label={t('waitlist.phoneLabel')}
           placeholder={t('waitlist.phonePlaceholder')}
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
+          {...register('phone')}
           autoComplete="tel"
           inputMode="tel"
           aria-label={t('waitlist.phonePlaceholder')}
@@ -251,8 +263,7 @@ const WaitlistForm = ({
             id="waitlist-message"
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-24"
             placeholder={t('waitlist.messagePlaceholder')}
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
+            {...register('message')}
             aria-label={t('waitlist.messagePlaceholder')}
           />
         </div>
@@ -261,21 +272,20 @@ const WaitlistForm = ({
           <input
             id="waitlist-privacy"
             type="checkbox"
-            checked={consentPrivacy}
-            onChange={(event) => setConsentPrivacy(event.target.checked)}
+            {...register('consentPrivacy')}
             required
             className="mt-0.5 h-4 w-4 rounded border border-primary/60 bg-white accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             aria-label={t('waitlist.privacyConsent')}
           />
           <span>{t('waitlist.privacyConsent')} <span className="text-destructive" aria-hidden="true">*</span></span>
         </label>
+        {errors.consentPrivacy && <p className="text-sm text-destructive" role="alert">{errors.consentPrivacy.message}</p>}
 
         <label htmlFor="waitlist-marketing" className="flex items-start gap-2 text-sm text-muted-foreground">
           <input
             id="waitlist-marketing"
             type="checkbox"
-            checked={consentMarketing}
-            onChange={(event) => setConsentMarketing(event.target.checked)}
+            {...register('consentMarketing')}
             className="mt-0.5 h-4 w-4 rounded border border-primary/60 bg-white accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             aria-label={t('waitlist.marketingConsent')}
           />

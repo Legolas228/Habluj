@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import Button from './ui/Button';
 import Input from './ui/Input';
+import TurnstileField from './TurnstileField';
 import { submitLeadCapture } from '../services/leads';
 import { trackImpact } from '../utils/analytics';
 import { useTranslation } from '../hooks/useTranslation';
@@ -211,6 +212,7 @@ const AdvancedSpanishTestForm = () => {
   const [phone, setPhone] = useState('');
   const [consentPrivacy, setConsentPrivacy] = useState(false);
   const [consentMarketing, setConsentMarketing] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
 
   const score = useMemo(() => {
     return QUESTIONS.reduce((total, question) => {
@@ -302,6 +304,7 @@ const AdvancedSpanishTestForm = () => {
         consent_privacy: true,
         consent_marketing: consentMarketing,
         consent_version: 'v1',
+        turnstile_token: turnstileToken,
       });
 
       if (leadResponse?.warning) {
@@ -403,6 +406,7 @@ const AdvancedSpanishTestForm = () => {
             autoComplete="name"
             aria-label="Nombre y apellidos"
           />
+          <TurnstileField onToken={setTurnstileToken} />
           <Input
             type="email"
             placeholder="Tu correo electrónico"

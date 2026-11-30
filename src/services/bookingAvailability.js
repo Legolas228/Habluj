@@ -6,14 +6,14 @@ const apiBaseUrl = rawBaseUrl.replace(/\/$/, '').replace(/\/api$/, '');
 const parseResponse = async (response) => response.json().catch(() => null);
 
 export const getBookingSettings = async () => {
-  const response = await fetch(`${apiBaseUrl}/api/booking-settings/`);
+  const response = await fetch(`${apiBaseUrl}/api/booking-settings/`, { cache: 'no-store' });
   const data = await parseResponse(response);
   if (!response.ok) throw new Error(data?.detail || 'No se pudo consultar el estado de las reservas.');
   return data;
 };
 
 export const getAdminBookingSettings = async (authHeader) => {
-  const response = await fetch(`${apiBaseUrl}/api/admin/booking-settings/`, { headers: { Authorization: authHeader } });
+  const response = await fetch(`${apiBaseUrl}/api/admin/booking-settings/`, { cache: 'no-store', headers: { Authorization: authHeader } });
   const data = await parseResponse(response);
   if (!response.ok) throw new Error(data?.detail || 'No se pudo consultar el estado de las reservas.');
   return data;

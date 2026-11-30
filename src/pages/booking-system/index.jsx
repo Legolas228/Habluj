@@ -24,6 +24,7 @@ const BookingSystem = () => {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [notes, setNotes] = useState('');
   const [isDataLoading, setIsDataLoading] = useState(false);
+  const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -55,6 +56,7 @@ const BookingSystem = () => {
 
         setLessons(lessonsResponse);
         setAvailabilityDays(availabilityResponse);
+        setAvailabilityLoaded(true);
 
         if (lessonsResponse.length > 0) {
           setSelectedLessonId((current) => current || String(lessonsResponse[0].id));
@@ -69,6 +71,7 @@ const BookingSystem = () => {
         }
       } catch {
         if (!isCancelled) {
+          setAvailabilityLoaded(false);
           setError(t('bookingSystem.errors.loadData'));
         }
       } finally {
@@ -250,22 +253,24 @@ const BookingSystem = () => {
                     </label>
                   </div>
 
-                  <label className="space-y-2 block text-left">
-                    <span className="text-sm font-medium text-foreground">{t('bookingSystem.fields.availableDates')}</span>
-                    <select
-                      value={selectedDate}
-                      onChange={handleSelectDate}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-                    >
-                      {availabilityDays.map((day) => (
-                        <option key={day.date} value={day.date}>
-                          {day.date}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {availabilityDays.length > 0 && (
+                    <label className="space-y-2 block text-left">
+                      <span className="text-sm font-medium text-foreground">{t('bookingSystem.fields.availableDates')}</span>
+                      <select
+                        value={selectedDate}
+                        onChange={handleSelectDate}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                      >
+                        {availabilityDays.map((day) => (
+                          <option key={day.date} value={day.date}>
+                            {day.date}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
 
-                  {!availabilityDays.length && !isDataLoading && (
+                  {availabilityLoaded && !availabilityDays.length && !isDataLoading && !error && (
                     <p className="text-sm text-muted-foreground text-left">{t('bookingSystem.noDatesAvailable')}</p>
                   )}
 

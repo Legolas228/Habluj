@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework.authtoken.models import Token
 
-from .models import Availability, Booking, CreditLedger, Lead, LeadActivity, Lesson, Payment, Progress, StudentGoal, StudentMaterial, StudentMessage, UserProfile
+from .models import Availability, Booking, BookingSettings, CreditLedger, Lead, LeadActivity, Lesson, Payment, Progress, StudentGoal, StudentMaterial, StudentMessage, UserProfile
 from .models import WeeklyAvailabilitySlot, BookingSlotBlock
 
 
@@ -295,6 +295,7 @@ class StudentAuthApiTests(APITestCase):
 @override_settings(SECURE_SSL_REDIRECT=False)
 class StudentPortalDataApiTests(APITestCase):
 	def setUp(self):
+		BookingSettings.objects.update_or_create(pk=1, defaults={'individual_bookings_open': True})
 		self.password = 'Pass12345!'
 		self.student = User.objects.create_user(
 			username='student_portal',
@@ -459,6 +460,22 @@ class StudentPortalDataApiTests(APITestCase):
 		days = response.data.get('days', [])
 		matching_day = next((day for day in days if day['date'] == target_date.isoformat()), None)
 		self.assertIsNone(matching_day)
+
+	def test_closed_booking_settings_hide_availability_and_reject_creation(self):
+		self._auth()
+		BookingSettings.objects.update_or_create(pk=1, defaults={'individual_bookings_open': False})
+
+		availability_response = self.client.get('/api/bookings/availability/?days=2')
+		self.assertEqual(availability_response.status_code, status.HTTP_200_OK)
+		self.assertEqual(availability_response.data['days'], [])
+
+		create_response = self.client.post('/api/bookings/', {
+			'lesson_id': self.lesson.id,
+			'date': (timezone.localdate() + timedelta(days=1)).isoformat(),
+			'time': '09:00:00',
+			'student_timezone': 'Europe/Madrid',
+		}, format='json')
+		self.assertEqual(create_response.status_code, status.HTTP_403_FORBIDDEN)
 
 	@override_settings(BOOKING_LEAD_TIME_HOURS=0, BOOKING_DEFAULT_BUFFER_MINUTES=0, BOOKING_CLASS_MINUTES=60)
 	def test_student_availability_reflects_weekly_ranges_and_punctual_blocks(self):

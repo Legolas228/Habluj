@@ -26,6 +26,7 @@ backend/.env
 # Local secrets and temporary audit artifacts
 habluj-*.json
 backend/.audit-venv/
+backend/private_media/ebooks/ebook-hablame-en-espanol.pdf
 .learnings/
 .unlighthouse/
 self-improving-agent-*.zip

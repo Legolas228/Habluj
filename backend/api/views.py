@@ -13,6 +13,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import EmailMessage
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.db.models import Count, Q, Sum
 from django.db import transaction
 from django.http import HttpResponse
@@ -423,6 +425,9 @@ class BookingViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def availability(self, request):
+        if not request.user.is_staff and not BookingSettings.objects.filter(pk=1, individual_bookings_open=True).exists():
+            return Response({'days': [], 'timezone': 'UTC', 'teacher_timezone': 'Europe/Madrid'})
+
         try:
             days_ahead = int(request.query_params.get('days', 21))
         except (TypeError, ValueError):
@@ -542,6 +547,14 @@ class BookingViewSet(viewsets.ModelViewSet):
             'timezone': student_tz_raw,
             'teacher_timezone': str(teacher_tz),
         })
+
+    def create(self, request, *args, **kwargs):
+        if not request.user.is_staff and not BookingSettings.objects.filter(pk=1, individual_bookings_open=True).exists():
+            return Response(
+                {'detail': 'Individual bookings are currently closed.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().create(request, *args, **kwargs)
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
@@ -1481,6 +1494,7 @@ class LeadViewSet(viewsets.ModelViewSet):
         return response
 
 
+@method_decorator(never_cache, name='dispatch')
 class PublicBookingSettingsView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -1489,6 +1503,7 @@ class PublicBookingSettingsView(APIView):
         return Response({'individual_bookings_open': settings_object.individual_bookings_open})
 
 
+@method_decorator(never_cache, name='dispatch')
 class AdminBookingSettingsView(APIView):
     authentication_classes = [TokenAuthentication, SessionAuthentication]
     permission_classes = [permissions.IsAdminUser]
